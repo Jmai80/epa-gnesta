@@ -4352,6 +4352,29 @@ function loop(fixedDt) {
 }
 function testStep(n, dt = 1 / 30) { const r = renderer.render.bind(renderer); renderer.render = () => {}; for (let i = 0; i < n - 1; i++) loop(dt); renderer.render = r; loop(dt); }
 let water;
+// Rutor (utkast 92): träd, slipers och parkerade bilar är instanser i ett enda nät per sort. Three.js gallrar hela nät, och ett nät som
+// täcker hela Gnesta syns alltid, så allt bakom bilen ritades också. Här delas de upp i rutor med egen omslutande sfär. Ser likadant ut.
+// Rutorna är RUTA meter (utanför kartans ram fyra gånger så stora). Nät med färre trianglar än DELA_FRAN lämnas hela, så att ritanropen inte blir för många.
+const RUTA = 360, DELA_FRAN = 20000;
+function delaIRutor() {
+  const lista = []; scene.traverse(o => { if (o.isInstancedMesh && o.parent === scene && !world.pickables.includes(o)) lista.push(o); });
+  const m = new THREE.Matrix4(), c = new THREE.Color(); let fore = 0, efter = 0;
+  for (const im of lista) {
+    fore++; const g = im.geometry, tri = (g.index ? g.index.count : g.attributes.position.count) / 3 * im.count;
+    if (tri < DELA_FRAN) { im.frustumCulled = true; im.computeBoundingSphere(); efter++; continue; }
+    const rutor = new Map();
+    for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); const x = m.elements[12], z = m.elements[14];
+      const st = RUTA * (inRam(x, z, 0) ? 1 : 4), k = st + ':' + Math.floor(x / st) + ':' + Math.floor(z / st); let l = rutor.get(k); if (!l) rutor.set(k, l = []); l.push(i); }
+    if (rutor.size < 2) { im.frustumCulled = true; im.computeBoundingSphere(); efter++; continue; }
+    for (const l of rutor.values()) {
+      const n = new THREE.InstancedMesh(g, im.material, l.length);
+      l.forEach((i, j) => { im.getMatrixAt(i, m); n.setMatrixAt(j, m); if (im.instanceColor) { im.getColorAt(i, c); n.setColorAt(j, c); } });
+      n.castShadow = im.castShadow; n.receiveShadow = im.receiveShadow; n.renderOrder = im.renderOrder; n.userData = im.userData; n.computeBoundingSphere(); scene.add(n); efter++;
+    }
+    scene.remove(im); im.dispose();
+  }
+  return { fore, efter };
+}
 // Minne (utkast 62), körs en gång när världen är byggd:
 // 1) alla övriga geometrier packas (se packaGeo);
 // 2) varje textur som ritats på en canvas laddas upp till grafikkortet direkt, och sedan töms ritytan. Webbläsaren höll annars kvar en
@@ -4411,7 +4434,7 @@ async function boot() {
   const near = pendelSpar === tagA ? dA : dB; stationS = lerp(pendelSpar.sm[near.i].s, pendelSpar.sm[near.i + 1].s, near.t);
   setSnabb(snabb);
   anvandGrafik(); $('btnGrafik').textContent = 'Grafik: ' + grafik.lage;
-  window.__minne = sparaMinne();
+  window.__rutor = delaIRutor(); window.__minne = sparaMinne();
   status('Klart');
   $('laddning').classList.add('dold');
   $('start').classList.add('visa');

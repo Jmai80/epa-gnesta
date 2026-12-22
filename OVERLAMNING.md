@@ -1,4 +1,4 @@
-# Överlämning: EPA-Gnesta (läget efter utkast 91, 22 dec 2026)
+# Överlämning: EPA-Gnesta (läget efter utkast 92, 22 dec 2026)
 
 Bifoga den här filen i en ny chatt, eller klistra in den. Allt annat som behövs finns i GitHub-repot **Jmai80/epa-gnesta**, och den här filen ligger också där som `OVERLAMNING.md`.
 
@@ -88,7 +88,8 @@ Spelet ska flyta på smartphone och iPad. Tänk på det i varje runda, och säg 
 - `riktaSol()` ritar på mobil om skuggkartan först när bilen rört sig 14 m (`skugga.gles`, `renderer.shadowMap.autoUpdate = false`). Bilen har då en egen mjuk skugga (`bilSkugga`) och tågen ingen. Kvar per bildruta: 1 333 anrop, 3,12 miljoner trianglar. Rör sig något nytt objekt: ta med det i listan i `anvandGrafik()`, annars lämnar det sin skugga kvar.
 - `grafik`/`matGrafik()`: automatisk skärpa i stegen 1,5–0,7, och solskuggorna släcks (när bilen står still) om det inte räcker. Känner igen telefoner låsta till 30 bilder/s. Knappen **Grafik: auto/snabb/snygg**, sparas i `localStorage` (`epaGrafik`). Av i `?test`.
 - `backdrop-filter` är avstängt på pekskärm.
-- **Inte gjort:** de 3,1 miljoner trianglarna i själva bilden. 32 instansnät (träd, slipers m.m., 1,3 miljoner trianglar) har `frustumCulled = false` och ritas alltid. Att dela dem i rutor är nästa stora vinst och ändrar inte utseendet. Inget är mätt på en riktig Android-telefon än.
+- **Rutor (utkast 92):** `delaIRutor()` delar instansnäten (träd, slipers, bilar) i rutor om 360 m när världen är byggd, så att det som är bakom kameran gallras. Nät under 20 000 trianglar lämnas hela. Uppmätt i 16 vyer längs gatorna: i snitt 3,06 → 2,42 miljoner trianglar, 754 → 869 ritanrop, och ingen pixel skiljer jämfört med gallring avstängd. Mindre rutor sparade nästan inget mer men gav många fler ritanrop (240 m: 2,36 miljoner och 935). Nya instansnät behöver inget extra: de delas automatiskt om de ligger direkt i `scene`.
+- **Kvar:** de sammanslagna nät som täcker hela kartan (de två största är 638 000 och 412 000 trianglar) syns alltid och kan delas på samma sätt. Inget är mätt på en riktig Android-telefon än.
 
 **Dolda kostnader (utkast 85):** fasadlådor och skulpturdelar slås ihop utan index, så en låda kostar 36 hörn och en cylinder 144 (12 sidor, fasadlådor) eller 240 (20 sidor, skulpturdelar 0,2 m eller grövre). Ett stolpstängsel (`rails`) kostar cirka 65 hörn per meter. En `ytor`-polygon delas tills varje triangel har kanter under 5 m: långa smala trianglar blir upp till 1 024 bitar (3 000 hörn). Lägg därför stora ytor som flera rektanglar.
 
@@ -119,7 +120,7 @@ EPA-Gnesta är ett EPA-traktorspel i webbläsaren (max 30 km/h, snabbläge finns
 
 - **Repo:** `Jmai80/epa-gnesta` (publikt, gren `main`, GitHub Pages, troligen `https://jmai80.github.io/epa-gnesta/`, ej verifierat härifrån). Senaste commit är utkast 80 (se `git log -1`), pushad och kontrollerad med `git ls-remote`.
 - **Claude-artefakt (privat):** slug `01c7f6c0-bdaf-446f-b006-ca02cd9d5a05`, länk https://claude.ai/artifact/1Dksiut4AjHSBjdyM1ucGL. Senaste versionen är `1795003710-ffb8` (utkast 90). Hämta ändå alltid aktuell version med `get_artifact` innan du publicerar. Läsläget är `owner`, så `shared_live` ska utelämnas.
-- **Version i spelet:** "utkast 91" står i `index.html` på två ställen: startskärmen (`utkast 91 · `) och HUD-chippet (`<span class="v">utkast 91</span>`). Nästa runda blir **utkast 92**.
+- **Version i spelet:** "utkast 92" står i `index.html` på två ställen: startskärmen (`utkast 92 · `) och HUD-chippet (`<span class="v">utkast 92</span>`). Nästa runda blir **utkast 93**.
 
 ## 2. Kom igång i en ny session (cirka 2 minuter)
 
@@ -145,9 +146,9 @@ Jobba direkt i repot. Generatorn hittar `id_v2.json` och höjddata relativt sig 
 4. **Kolla minnet** med `minne.js` om rundan lade till mycket geometri eller många texturer.
 5. **Räkna upp versionen:**
    ```
-   sed -i 's/utkast 91 · /utkast 92 · /; s/<span class="v">utkast 91<\/span>/<span class="v">utkast 92<\/span>/' index.html
+   sed -i 's/utkast 92 · /utkast 93 · /; s/<span class="v">utkast 92<\/span>/<span class="v">utkast 93<\/span>/' index.html
    ```
-   Kontrollera med `grep -o "utkast 92" index.html \| wc -l` (ska ge 2). CSS-kommentaren "Hitta (utkast 48)" ska vara kvar som den är.
+   Kontrollera med `grep -o "utkast 93" index.html \| wc -l` (ska ge 2). CSS-kommentaren "Hitta (utkast 48)" ska vara kvar som den är.
 6. **Uppdatera den här filen:**
    - rubriken;
    - artefaktversionen och utkastnumret i avsnitt 1;
