@@ -451,6 +451,20 @@ sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
 scene.add(sun); scene.add(sun.target);
 function setShadowBox(r) { const c = sun.shadow.camera; c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.updateProjectionMatrix(); }
 setShadowBox(110);
+// Solens skuggor (utkast 91). På mobil ritas skuggkartan om först när bilen har rört sig SKUGG_STEG meter, inte varje bildruta:
+// skuggpasset är över en miljon trianglar och husen står ju stilla. Bilen får då en egen mjuk skugga (bilSkugga) och tågen ingen,
+// eftersom det som rör sig annars skulle lämna sin skugga kvar. Kartan låses till hela texlar så att kanterna inte kryper.
+const SKUGG_STEG = 14; const skugga = { gles: false, x: 1e9, y: 0, z: 1e9, r: 0, ritade: 0 };
+const _skH = new THREE.Vector3(), _skU = new THREE.Vector3(), _skP = new THREE.Vector3();
+function riktaSol(x, y, z, r) {
+  if (skugga.gles) {
+    if (Math.hypot(x - skugga.x, z - skugga.z) < SKUGG_STEG && Math.abs(y - skugga.y) < 12 && Math.abs(r - skugga.r) < skugga.r * 0.08) return;
+    skugga.x = x; skugga.y = y; skugga.z = z; skugga.r = r; skugga.ritade++; renderer.shadowMap.needsUpdate = true;
+    const tx = 2 * r / sun.shadow.mapSize.x; _skH.set(0, 1, 0).cross(SOL).normalize(); _skU.copy(SOL).cross(_skH); _skP.set(x, y, z);
+    const a = _skP.dot(_skH), b = _skP.dot(_skU); _skP.addScaledVector(_skH, Math.round(a / tx) * tx - a).addScaledVector(_skU, Math.round(b / tx) * tx - b); x = _skP.x; y = _skP.y; z = _skP.z;
+  }
+  setShadowBox(r); sun.position.set(x + SOL.x * 500, y + SOL.y * 500, z + SOL.z * 500); sun.target.position.set(x, y, z);
+}
 
 // =====================================================================
 // Texturer
@@ -3789,7 +3803,7 @@ function updateCamera(dt) {
     const cx = 80 + Math.cos(introT) * 470, cz = 120 + Math.sin(introT) * 360;
     camera.position.set(cx, 150, cz); camera.lookAt(60, 25, 60); return;
   }
-  if (camMode === 3) { camera.position.copy(testCam.pos); camera.lookAt(testCam.look); const s2 = carState; setShadowBox(160); sun.position.set(testCam.look.x + SOL.x * 500, testCam.look.y + SOL.y * 500, testCam.look.z + SOL.z * 500); sun.target.position.copy(testCam.look); return; }
+  if (camMode === 3) { camera.position.copy(testCam.pos); camera.lookAt(testCam.look); const s2 = carState; riktaSol(testCam.look.x, testCam.look.y, testCam.look.z, 160); return; }
   if (camMode === 0) {
     const back = s.v < -0.3 ? -1 : 1;
     const cd = 7.2 + Math.max(0, Math.abs(s.v) - 8.3) * 0.12;
@@ -3810,8 +3824,7 @@ function updateCamera(dt) {
     camLook.lerp(new THREE.Vector3(s.x, s.y, s.z), 1 - Math.exp(-dt * 6)); camera.lookAt(camLook);
   }
   // skuggor följer bilen
-  const r = camMode === 2 ? Math.min(420, 90 + dronDist * 1.1) : 120; setShadowBox(r);
-  sun.position.set(s.x + SOL.x * 500, s.y + SOL.y * 500, s.z + SOL.z * 500); sun.target.position.set(s.x, s.y, s.z);
+  const r = camMode === 2 ? Math.min(420, 90 + dronDist * 1.1) : 120; riktaSol(s.x, s.y, s.z, r);
 }
 
 // =====================================================================
@@ -4239,7 +4252,7 @@ for (const [id, k] of [['tVanster', 'left'], ['tHoger', 'right'], ['tGas', 'up']
   const el = $(id); el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch[k] = true; el.classList.add('tryckt'); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => { touch[k] = false; el.classList.remove('tryckt'); });
 }
-$('btnKamera').onclick = cycleCam; $('btnRadio').onclick = () => setRadio(!audio?.radioOn); $('btnLack').onclick = nextLack; $('btnReset').onclick = resetCar; $('btnSnabb').onclick = () => setSnabb(!snabb); $('btnVader').onclick = nastaVader;
+$('btnKamera').onclick = cycleCam; $('btnRadio').onclick = () => setRadio(!audio?.radioOn); $('btnLack').onclick = nextLack; $('btnReset').onclick = resetCar; $('btnSnabb').onclick = () => setSnabb(!snabb); $('btnVader').onclick = nastaVader; $('btnGrafik').onclick = () => setGrafik({ auto: 'snabb', snabb: 'snygg', snygg: 'auto' }[grafik.lage]);
 $('btnHjalp').onclick = () => $('hjalp').classList.toggle('visa');
 $('infoStang').onclick = () => { $('info').classList.remove('visa'); if (selBox) { scene.remove(selBox); selBox = null; } selected = -1; };
 $('infoKopia').onclick = async () => {
@@ -4280,14 +4293,59 @@ function updateTrains(dt) {
 let lastT = performance.now();
 let fpsAcc = 0, fpsN = 0;
 const TESTLAGE = /[?&]test/.test(location.search);
+// =====================================================================
+// Grafik (utkast 91): håller bildfrekvensen uppe på svagare telefoner
+//  auto  - skärpan sänks ett steg när telefonen inte hinner med och höjs när det går bra. Hinner den ändå inte släcks solskuggorna.
+//  snabb - låg skärpa och inga solskuggor.   snygg - full skärpa och skuggor hela tiden.
+// Knappen "Grafik" växlar. Steget i auto sparas, så att nästa start börjar rätt.
+// =====================================================================
+const GRAFIK_STEG = [1.5, 1.25, 1, 0.85, 0.7];
+const grafik = { lage: 'auto', steg: 0, skuggor: true, vantar: false, ema: 16.7, segt: 0, bra: 0, vila: 3, fore: 0, utanVinst: 0, tak: 24, topp: 0 };
+try { const g = JSON.parse(localStorage.getItem('epaGrafik') || 'null'); if (g) { if (['auto', 'snabb', 'snygg'].includes(g.lage)) grafik.lage = g.lage; if (GRAFIK_STEG[g.steg]) grafik.steg = Math.min(g.steg, 3); grafik.skuggor = g.skuggor !== false && !(g.steg >= 3); } } catch (e) { }
+function sparaGrafik() { try { localStorage.setItem('epaGrafik', JSON.stringify({ lage: grafik.lage, steg: grafik.steg, skuggor: grafik.skuggor })); } catch (e) { } }
+function bilSkuggaNy() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.filter = 'none'; for (let i = 0; i < 14; i++) { g.fillStyle = 'rgba(0,0,0,0.075)'; const m = 1 + i * 1.25; g.beginPath(); g.roundRect ? g.roundRect(m, m, 64 - 2 * m, 128 - 2 * m, 16 - i * 0.7) : g.rect(m, m, 64 - 2 * m, 128 - 2 * m); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.userData.levande = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  m.position.y = 0.06; m.renderOrder = 2; return m;
+}
+let bilSkugga = null;
+function anvandGrafik() {
+  const pr = Math.min(window.devicePixelRatio || 1, grafik.lage === 'snygg' ? 1.5 : grafik.lage === 'snabb' ? 1 : GRAFIK_STEG[grafik.steg]);
+  if (Math.abs(renderer.getPixelRatio() - pr) > 0.001) renderer.setPixelRatio(pr);
+  const sk = grafik.lage === 'snygg' || (grafik.lage === 'auto' && grafik.skuggor), gles = sk && MOBIL && grafik.lage !== 'snygg';
+  sun.castShadow = sk; skugga.gles = gles; skugga.x = 1e9; renderer.shadowMap.autoUpdate = sk && !gles;
+  if (!car) return;
+  for (const o of [car, pendel && pendel.grp, regional && regional.grp]) if (o) o.traverse(m => { if (!m.isMesh || m === bilSkugga) return; if (m.userData.kastar === undefined) m.userData.kastar = m.castShadow; m.castShadow = m.userData.kastar && !gles; });
+  if (!bilSkugga) { bilSkugga = bilSkuggaNy(); car.add(bilSkugga); } bilSkugga.visible = !sk || gles;
+}
+function setGrafik(lage) { grafik.lage = lage; if (lage === 'auto') { grafik.steg = 0; grafik.skuggor = true; grafik.vantar = false; grafik.utanVinst = 0; grafik.tak = 24; grafik.vila = 3; grafik.topp = 0; grafik.segt = grafik.bra = 0; } anvandGrafik(); sparaGrafik(); $('btnGrafik').textContent = 'Grafik: ' + lage; }
+// ms = tiden sedan förra bildrutan. Körs varje bildruta när man spelar.
+function matGrafik(ms) {
+  const g = grafik; if (g.lage !== 'auto' || ms > 400 || ms <= 0) return;
+  const dt = ms / 1000; g.ema += (ms - g.ema) * 0.06; if (g.vila > 0) { g.vila -= dt; g.segt = g.bra = 0; return; }
+  if (g.fore) { // gav förra sänkningen något? Om inte är det något annat än skärpan som bromsar.
+    if (g.ema > g.fore * 0.94) g.utanVinst++; else g.utanVinst = 0; g.fore = 0;
+    if (g.utanVinst >= 2 && g.ema > 31 && g.ema < 35.5) { g.tak = 37; g.steg = 0; g.utanVinst = 0; g.vila = 2; anvandGrafik(); return; } // telefonen är låst till 30 bilder/s (strömsparläge)
+    if (g.utanVinst >= 2 && g.skuggor) { g.vantar = true; g.steg = Math.min(g.steg, 2); anvandGrafik(); }
+  }
+  if (g.ema > g.tak) { g.segt += dt; g.bra = 0; } else if (g.ema < g.tak * 0.76) { g.bra += dt; g.segt = 0; } else g.segt = g.bra = 0;
+  if (g.segt > 1.2) { g.segt = 0;
+    if (g.steg < GRAFIK_STEG.length - 1 && !(g.vantar && g.steg >= 2)) { g.fore = g.ema; g.steg++; g.topp = g.steg; g.vila = 2; if (g.steg >= 3 && g.skuggor) g.vantar = true; anvandGrafik(); sparaGrafik(); }
+  } else if (g.bra > 8 && g.steg > 0 && g.steg > g.topp - 1) { g.bra = 0; g.steg--; g.vila = 4; anvandGrafik(); sparaGrafik(); }
+  // solskuggorna släcks när bilen står still, eftersom materialen då byggs om och bilden hackar till
+  if (g.vantar && Math.abs(carState.v) < 0.6) { g.vantar = false; g.skuggor = false; g.vila = 4; anvandGrafik(); sparaGrafik(); }
+}
 function loop(fixedDt) {
-  const now = performance.now(); let dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; if (fixedDt) dt = fixedDt; passaStorlek();
+  const now = performance.now(); if (started && !fixedDt) matGrafik(now - lastT); let dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; if (fixedDt) dt = fixedDt; passaStorlek();
   if (started) { if (window.__preUpdate) window.__preUpdate(dt); updateRatt(dt); updateCar(dt); updateFartskyltar(dt); updateRok(dt); updateVader(dt); updateStreetToast(dt); updateHitta(dt); updateAudio(); updateVaderLjud(); }
   updateCamera(dt);
   updateTrains(dt);
   for (const f of flaggor) { const p = f.geometry.attributes.position; const t = performance.now() / 400; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 2.5 + t) * 0.12 * (x + 1.1)); } p.needsUpdate = true; }
   water.material.normalMap && (water.material.normalMap.offset.x += dt * 0.004, water.material.normalMap.offset.y += dt * 0.006);
   renderer.render(scene, camera);
+  if (bilSkugga && bilSkugga.visible) bilSkugga.material.opacity = 0.35 + 0.3 * clamp(sun.intensity / 2.4, 0, 1);
   if (started) { drawSpeedo(); drawMinimap(); }
   updateLabels();
   if (!TESTLAGE) requestAnimationFrame(() => loop());
@@ -4352,6 +4410,7 @@ async function boot() {
   pendelSpar = dA.d <= dB.d ? tagA : tagB; regSpar = pendelSpar === tagA ? tagB : tagA;
   const near = pendelSpar === tagA ? dA : dB; stationS = lerp(pendelSpar.sm[near.i].s, pendelSpar.sm[near.i + 1].s, near.t);
   setSnabb(snabb);
+  anvandGrafik(); $('btnGrafik').textContent = 'Grafik: ' + grafik.lage;
   window.__minne = sparaMinne();
   status('Klart');
   $('laddning').classList.add('dold');
@@ -4366,5 +4425,5 @@ $('startKnapp').addEventListener('click', () => {
   canvas.focus();
 });
 // felsökning från testskript
-window.__epa = { vader, sattVader, heightNC, ankKorr, baseHeightRaw, fartskyltar, hitta, NAT, hittaSok, valjMal, oppnaHitta, setSnabb, natRutt, camAt: (x, y, z, lx, ly, lz) => { testCam.pos.set(x, y, z); testCam.look.set(lx, ly, lz); camMode = 3; }, scene, renderer, testStep, get camMode() { return camMode; }, get car() { return carState; }, keys, setCam: (m) => { camMode = m; }, setDron: (d, az, el) => { dronDist = d; dronAz = az; dronEl = el; }, pick, selectHouse, H, world, drivable, teleport: (x, z, h) => { carState.x = x; carState.z = z; if (h !== undefined) carState.h = h; }, ratt, get audio() { return audio; }, setRadio };
+window.__epa = { grafik, setGrafik, matGrafik, skugga, sun, vader, sattVader, heightNC, ankKorr, baseHeightRaw, fartskyltar, hitta, NAT, hittaSok, valjMal, oppnaHitta, setSnabb, natRutt, camAt: (x, y, z, lx, ly, lz) => { testCam.pos.set(x, y, z); testCam.look.set(lx, ly, lz); camMode = 3; }, scene, renderer, testStep, get camMode() { return camMode; }, get car() { return carState; }, keys, setCam: (m) => { camMode = m; }, setDron: (d, az, el) => { dronDist = d; dronAz = az; dronEl = el; }, pick, selectHouse, H, world, drivable, teleport: (x, z, h) => { carState.x = x; carState.z = z; if (h !== undefined) carState.h = h; }, ratt, get audio() { return audio; }, setRadio };
 boot().catch(e => { console.error(e); status('Fel: ' + e.message); });

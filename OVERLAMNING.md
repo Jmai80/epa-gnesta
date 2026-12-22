@@ -1,4 +1,4 @@
-# Överlämning: EPA-Gnesta (läget efter utkast 90, 18 nov 2026)
+# Överlämning: EPA-Gnesta (läget efter utkast 91, 22 dec 2026)
 
 Bifoga den här filen i en ny chatt, eller klistra in den. Allt annat som behövs finns i GitHub-repot **Jmai80/epa-gnesta**, och den här filen ligger också där som `OVERLAMNING.md`.
 
@@ -84,6 +84,12 @@ Spelet ska flyta på smartphone och iPad. Tänk på det i varje runda, och säg 
 
 **Läget efter utkast 90** (mätt med `minne.js`, emulerad iPhone, två körningar): 3,16 miljoner hörn (3 160 308), 1 812 meshar, 320 texturkällor, heap 166–308 MB (brusigt), toppen under laddning 216–361 MB, laddning cirka 20 s, `karta.js` 2,71 MB. Utkast 89: 3 148 560 hörn, 1 812 meshar, 320 texturkällor.
 
+**Grafik (utkast 91):** användarens vänner med Motorola och Samsung hade lagg. Uppmätt per bildruta i Pixel 5-emulering vid start: 1 494 ritanrop och 4,33 miljoner trianglar, varav skuggpasset 162 anrop och 1,22 miljoner. Nu:
+- `riktaSol()` ritar på mobil om skuggkartan först när bilen rört sig 14 m (`skugga.gles`, `renderer.shadowMap.autoUpdate = false`). Bilen har då en egen mjuk skugga (`bilSkugga`) och tågen ingen. Kvar per bildruta: 1 333 anrop, 3,12 miljoner trianglar. Rör sig något nytt objekt: ta med det i listan i `anvandGrafik()`, annars lämnar det sin skugga kvar.
+- `grafik`/`matGrafik()`: automatisk skärpa i stegen 1,5–0,7, och solskuggorna släcks (när bilen står still) om det inte räcker. Känner igen telefoner låsta till 30 bilder/s. Knappen **Grafik: auto/snabb/snygg**, sparas i `localStorage` (`epaGrafik`). Av i `?test`.
+- `backdrop-filter` är avstängt på pekskärm.
+- **Inte gjort:** de 3,1 miljoner trianglarna i själva bilden. 32 instansnät (träd, slipers m.m., 1,3 miljoner trianglar) har `frustumCulled = false` och ritas alltid. Att dela dem i rutor är nästa stora vinst och ändrar inte utseendet. Inget är mätt på en riktig Android-telefon än.
+
 **Dolda kostnader (utkast 85):** fasadlådor och skulpturdelar slås ihop utan index, så en låda kostar 36 hörn och en cylinder 144 (12 sidor, fasadlådor) eller 240 (20 sidor, skulpturdelar 0,2 m eller grövre). Ett stolpstängsel (`rails`) kostar cirka 65 hörn per meter. En `ytor`-polygon delas tills varje triangel har kanter under 5 m: långa smala trianglar blir upp till 1 024 bitar (3 000 hörn). Lägg därför stora ytor som flera rektanglar.
 
 **Träd och buskar är dyrast nu:** ett `storaTrad` är 12 ikosaedrar à 240 hörn (cirka 2 900 hörn), `buskage` cirka 530 hörn per meter. Att byta kronornas `IcosahedronGeometry(r, 1)` mot `(r, 0)` (60 hörn) i motorn skulle minska alla träd och buskar med 75 %, men ändrar utseendet överallt; fråga användaren först. Sedan utkast 84 finns `"lod": 0` per `buskage`-rad: använd det för rader som döljs bakom andra (nära håll ser de kantiga ut). Utkast 80 i samma mätning: 2,94 miljoner hörn, 1 692 meshar, heap 225–293 MB. 1 728 hus, varav 64 har `fasadBoxar` med sammanlagt 8 097 lådor. Varje fotobyggt hus kostar 100–250 lådor, alltså växer världen med cirka 10–15 tusen hörn per hus.
@@ -101,7 +107,7 @@ Spelet ska flyta på smartphone och iPad. Tänk på det i varje runda, och säg 
 2. **Detaljnivåer per ruta:** `fasadBoxar`, staket, buskage och bilar byggs bara för rutor nära spelaren och kastas (`geometry.dispose()`) när man kört därifrån. På håll räcker väggar och tak. Det sänker både minne och trianglar per bild, och gör att världen kan växa utan att telefonen märker det.
 3. **Instansiera upprepade delar** (fönster, spjälor, stolpar) med `InstancedMesh` per ruta i stället för unika lådor. Bilar och träd görs redan så.
 4. **Bygg geometrin i förväg** i generatorn och leverera den som binära, kvantiserade buffertar per ruta, i stället för att bygga allt i JavaScript vid start. Det kortar laddtiden (i dag cirka 18 s i emulering) och sänker minnestoppen under laddning, som är det som har kraschat iPhone förut.
-5. **Billigare ljus på mobil:** skuggkartan är redan 1024 på mobil; pröva att bara låta närliggande rutor kasta skugga, eller att stänga av skuggor helt under en viss bildfrekvens. Pixelkvoten är redan begränsad till 1,5; pröva 1,0–1,25 på telefon med automatisk sänkning när bildtiden stiger.
+5. **Billigare ljus på mobil:** gjort i utkast 91, se nedan.
 
 Punkt 1 och 2 är den stora vinsten och kräver att `buildWorld` skrivs om kring rutor. Gör det som en egen runda, med `minne.js`, `mobil.js` och `fel.js` som skydd, och **fråga användaren innan du börjar**, eftersom det är dyrt att göra om.
 
@@ -113,7 +119,7 @@ EPA-Gnesta är ett EPA-traktorspel i webbläsaren (max 30 km/h, snabbläge finns
 
 - **Repo:** `Jmai80/epa-gnesta` (publikt, gren `main`, GitHub Pages, troligen `https://jmai80.github.io/epa-gnesta/`, ej verifierat härifrån). Senaste commit är utkast 80 (se `git log -1`), pushad och kontrollerad med `git ls-remote`.
 - **Claude-artefakt (privat):** slug `01c7f6c0-bdaf-446f-b006-ca02cd9d5a05`, länk https://claude.ai/artifact/1Dksiut4AjHSBjdyM1ucGL. Senaste versionen är `1795003710-ffb8` (utkast 90). Hämta ändå alltid aktuell version med `get_artifact` innan du publicerar. Läsläget är `owner`, så `shared_live` ska utelämnas.
-- **Version i spelet:** "utkast 90" står i `index.html` på två ställen: startskärmen (`utkast 90 · `) och HUD-chippet (`<span class="v">utkast 90</span>`). Nästa runda blir **utkast 91**.
+- **Version i spelet:** "utkast 91" står i `index.html` på två ställen: startskärmen (`utkast 91 · `) och HUD-chippet (`<span class="v">utkast 91</span>`). Nästa runda blir **utkast 92**.
 
 ## 2. Kom igång i en ny session (cirka 2 minuter)
 
@@ -139,9 +145,9 @@ Jobba direkt i repot. Generatorn hittar `id_v2.json` och höjddata relativt sig 
 4. **Kolla minnet** med `minne.js` om rundan lade till mycket geometri eller många texturer.
 5. **Räkna upp versionen:**
    ```
-   sed -i 's/utkast 90 · /utkast 91 · /; s/<span class="v">utkast 90<\/span>/<span class="v">utkast 91<\/span>/' index.html
+   sed -i 's/utkast 91 · /utkast 92 · /; s/<span class="v">utkast 91<\/span>/<span class="v">utkast 92<\/span>/' index.html
    ```
-   Kontrollera med `grep -c "utkast 91" index.html` (ska ge 2). CSS-kommentaren "Hitta (utkast 48)" ska vara kvar som den är.
+   Kontrollera med `grep -o "utkast 92" index.html \| wc -l` (ska ge 2). CSS-kommentaren "Hitta (utkast 48)" ska vara kvar som den är.
 6. **Uppdatera den här filen:**
    - rubriken;
    - artefaktversionen och utkastnumret i avsnitt 1;

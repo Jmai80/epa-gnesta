@@ -189,6 +189,8 @@
   body.touch #tvRight { align-items: flex-end; }
   .barTouch { display: none; }
   body.touch .knappar .barTouch { display: inline-block; }
+  /* suddig bakgrund ovanpå 3D-bilden räknas om varje bildruta och är dyr på Android (utkast 91) */
+  body.touch #hud, body.touch #hud * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   /* säkra marginaler runt notch och hemindikator på iPhone */
   .chip { left: calc(14px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); }
   .knappar { right: calc(14px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); }
@@ -235,7 +237,7 @@
   <div class="startkort">
     <div class="triangel" style="margin:0 0 16px"></div>
     <div class="titel">EPA-<b>GNESTA</b></div>
-    <div class="under">utkast 90 · Storgatan och Tingshusbacken</div>
+    <div class="under">utkast 91 · Storgatan och Tingshusbacken</div>
     <p>Max 30 km/h, LGF-skylten på bakluckan och Mera Bas på Radio Frösjön.</p>
     <p class="lang">Kör från Granngården längs Västra Storgatan förbi Elektron och stationen, genom centrum och vidare på Östra Storgatan under Gnestahöjden och Harsprånget ner mot ån. Eller sväng av mittemot stationen och kör Tingshusgatan uppför backen till Frejaskolan.</p>
     <p class="lang">Resten av Gnesta syns runt omkring men är avstängt tills vidare.</p>
@@ -259,7 +261,7 @@
 </div>
 
 <div id="hud">
-  <div class="chip"><span class="t">EPA-<b>GNESTA</b></span><span class="v">utkast 90</span></div>
+  <div class="chip"><span class="t">EPA-<b>GNESTA</b></span><span class="v">utkast 91</span></div>
   <div class="knappar">
     <button id="btnHitta" title="Sök en adress, ett namn eller en gata och visa vägen på minikartan">Hitta<kbd>F</kbd></button>
     <button id="btnKamera">Kamera: bakom</button>
@@ -268,6 +270,7 @@
     <button id="btnVader" title="Vädret växlar av sig självt. Tryck för att byta till nästa väder.">Väder: klart<kbd>V</kbd></button>
     <button id="btnReset">Till vägen<kbd>T</kbd></button>
     <button id="btnSnabb" title="Utvecklarläge: 90 km/h och alla bilvägar öppna">Snabbläge<kbd>U</kbd></button>
+    <button id="btnGrafik" title="Auto anpassar skärpa och skuggor efter hur snabb telefonen är. Snabb flyter bäst, snygg ser bäst ut.">Grafik: auto</button>
     <button id="btnStyr" class="barTouch">Styrning: ratt</button>
     <button id="btnHjalp">?</button>
   </div>
